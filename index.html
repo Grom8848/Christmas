@@ -1,0 +1,1216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#04060d" />
+<meta name="description" content="圣诞树 · 互联：把一句话或一个 emoji 送到对方的圣诞树上，无需服务器、无需注册。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E" />
+<title>圣诞树 · 互联</title>
+<style>
+  :root{
+    --line: rgba(255,255,255,.10);
+    --txt: #e9eefc;
+    --dim: #8d9ab4;
+    --green: #4ade80;
+    --gold: #ffd479;
+    --panel: rgba(10,14,26,.88);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#04060d;overflow:hidden;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+    color:var(--txt);-webkit-font-smoothing:antialiased}
+  canvas#scene{position:fixed;inset:0;display:block;z-index:0}
+
+  /* ---------- 顶部状态 ---------- */
+  #topbar{position:fixed;left:18px;top:16px;z-index:20;display:flex;align-items:center;gap:10px;
+    padding:8px 14px;border-radius:999px;background:rgba(10,14,26,.55);border:1px solid var(--line);
+    backdrop-filter:blur(10px);font-size:13px;letter-spacing:.02em;max-width:calc(100vw - 36px)}
+  #topbar .dot{flex:none;width:8px;height:8px;border-radius:50%;background:#64748b;box-shadow:0 0 0 0 rgba(74,222,128,.5)}
+  #topbar .dot.online{background:var(--green);animation:pulse 2s infinite}
+  #topbar .dot.connecting{background:#fbbf24;animation:pulse 1.2s infinite}
+  #topbar .dot.error{background:#ef4444}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.45)}70%{box-shadow:0 0 0 9px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+  #statusText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #statusMain{font-weight:600}
+  #statusSub{color:var(--dim)}
+
+  /* ---------- 齿轮按钮 ---------- */
+  #gearBtn{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:30;
+    width:54px;height:54px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.14);background:rgba(14,20,36,.78);color:#dbe4f7;font-size:22px;
+    cursor:pointer;backdrop-filter:blur(10px);transition:.25s;display:grid;place-items:center}
+  #gearBtn:hover{transform:rotate(35deg) scale(1.06);border-color:rgba(255,212,121,.5);color:#ffd479}
+  #gearBtn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+
+  /* ---------- 侧栏 ---------- */
+  #panel{position:fixed;top:0;right:0;bottom:0;width:392px;max-width:92vw;z-index:40;
+    background:var(--panel);border-left:1px solid var(--line);backdrop-filter:blur(22px);
+    transform:translateX(102%);transition:transform .34s cubic-bezier(.22,.9,.24,1);
+    display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
+    padding:22px 22px calc(26px + env(safe-area-inset-bottom,0px))}
+  #panel.open{transform:none;box-shadow:-30px 0 80px rgba(0,0,0,.55)}
+  #panel header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  #panel h2{margin:0;font-size:16px;font-weight:600;letter-spacing:.06em}
+  #panel section{margin-top:20px}
+  #panel label{display:block;font-size:12px;color:var(--dim);margin-bottom:8px;letter-spacing:.06em}
+  #panel hr{border:0;border-top:1px solid var(--line);margin:22px 0 0}
+  .row{display:flex;gap:8px;align-items:center}
+  .row.small{margin-top:8px}
+  .hint{font-size:11.5px;color:var(--dim);line-height:1.6}
+  .err{font-size:11.5px;color:#f87171;min-height:0}
+  input[type=text],select,textarea{
+    flex:1;width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;
+    color:var(--txt);padding:10px 12px;font-size:13px;outline:none;font-family:inherit;transition:.2s}
+  input[type=text]:focus,select:focus,textarea:focus{border-color:rgba(255,212,121,.55);background:rgba(255,255,255,.08)}
+  input.mono,textarea{font-family:"Cascadia Mono",Consolas,"Courier New",monospace}
+  input.mono{font-size:12.5px;letter-spacing:.04em}
+  textarea{resize:vertical;line-height:1.6;font-family:inherit}
+  select{appearance:none;cursor:pointer}
+  select option{background:#111827;color:#e9eefc}
+  .btn{border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--txt);border-radius:10px;
+    padding:10px 14px;font-size:13px;cursor:pointer;transition:.2s;font-family:inherit;white-space:nowrap}
+  .btn:hover{background:rgba(255,255,255,.12)}
+  .btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .btn.primary{background:linear-gradient(135deg,#2f8f5b,#1f6b45);border-color:rgba(74,222,128,.4);font-weight:600}
+  .btn.primary:hover{background:linear-gradient(135deg,#36a76a,#22794f);box-shadow:0 6px 22px rgba(31,107,69,.45)}
+  .btn.tiny{padding:6px 10px;font-size:11.5px;border-radius:8px}
+  .icon-btn{background:none;border:0;color:var(--dim);font-size:16px;cursor:pointer;padding:4px 6px}
+  .icon-btn:hover{color:#fff}
+  #connect{width:100%;padding:12px;margin-top:2px}
+  .emojis{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+  .emojis button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(255,255,255,.05);font-size:19px;cursor:pointer;transition:.18s;line-height:1}
+  .emojis button:hover{transform:translateY(-2px) scale(1.08);background:rgba(255,212,121,.16);border-color:rgba(255,212,121,.4)}
+  #panel footer{margin-top:auto;padding-top:18px;border-top:1px solid var(--line)}
+  .note{margin-top:10px;padding:9px 12px;border-radius:10px;background:rgba(255,212,121,.07);
+    border:1px solid rgba(255,212,121,.16);font-size:11.5px;line-height:1.7;color:#c9d3e6}
+  .note b{color:var(--gold);font-weight:600}
+
+  /* ---------- 树上的字 ---------- */
+  #bannerLayer{position:fixed;left:0;right:0;top:8%;z-index:5;display:flex;justify-content:center;
+    pointer-events:none;padding:0 6vw}
+  .banner{max-width:min(88vw,940px);text-align:center;font-size:clamp(19px,3.3vw,42px);font-weight:700;
+    line-height:1.35;letter-spacing:.045em;color:#fff8e6;
+    text-shadow:0 0 14px rgba(255,206,110,.85),0 0 40px rgba(255,166,60,.5),0 2px 10px rgba(0,0,0,.75);
+    padding:10px 24px;border-radius:16px;background:rgba(0,0,0,.16);
+    animation:bannerIn .45s cubic-bezier(.2,.9,.3,1.4) both;word-break:break-word}
+  .banner::after{content:'';display:inline-block;width:2px;height:.95em;margin-left:2px;
+    background:rgba(255,232,180,.85);vertical-align:-.12em;animation:caret .9s steps(1) infinite}
+  .banner.done::after{display:none}
+  .banner.fade{opacity:0;transition:opacity .9s ease}
+  @keyframes bannerIn{from{opacity:0;transform:translateY(-10px) scale(.95)}to{opacity:1;transform:none}}
+  @keyframes caret{50%{opacity:0}}
+
+  /* ---------- toast ---------- */
+  #toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);z-index:60;
+    padding:10px 18px;border-radius:999px;background:rgba(16,22,40,.94);border:1px solid var(--line);
+    font-size:13px;color:#dfe7f7;opacity:0;pointer-events:none;transition:.3s;white-space:nowrap;max-width:88vw;overflow:hidden;text-overflow:ellipsis}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- 遮罩 ---------- */
+  #scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:35;opacity:0;pointer-events:none;transition:.3s}
+  #scrim.show{opacity:1;pointer-events:auto}
+
+  @media (max-width:560px){
+    #panel{width:100%;max-width:100%}
+    #topbar{font-size:11.5px;padding:7px 12px;left:12px;top:12px}
+    /* 面板铺满屏幕时，toast 上移，别压住发送按钮 */
+    #panel.open ~ #toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="bannerLayer" aria-live="polite"></div>
+
+<div id="topbar">
+  <span class="dot" id="dot"></span>
+  <span id="statusText"><b id="statusMain">未连接</b><span id="statusSub"></span></span>
+</div>
+
+<button id="gearBtn" title="设置" aria-label="打开设置面板">⚙</button>
+<div id="scrim"></div>
+
+<aside id="panel" aria-label="设置面板">
+  <header>
+    <h2>🎄 设置</h2>
+    <button class="icon-btn" id="closePanel" title="关闭" aria-label="关闭设置面板">✕</button>
+  </header>
+
+  <section>
+    <label for="myId">我的 ID（19 位 字母 + 数字）</label>
+    <div class="row">
+      <input id="myId" class="mono" readonly aria-label="我的 ID" />
+      <button class="btn" id="copyId">复制</button>
+    </div>
+    <div class="row small">
+      <button class="btn tiny" id="regenId">重新生成</button>
+      <span class="hint">把这串发给对方</span>
+    </div>
+  </section>
+
+  <section>
+    <label for="peerId">对方的 ID（填了就监听对方的频道）</label>
+    <div class="row">
+      <input id="peerId" class="mono" maxlength="19" inputmode="latin" autocomplete="off" spellcheck="false"
+             placeholder="粘贴对方的 19 位 ID" aria-label="对方的 ID" />
+      <button class="btn" id="pastePeer">粘贴</button>
+    </div>
+    <div class="row small"><span class="err" id="idErr" role="status"></span></div>
+    <div class="note">
+      你的消息会广播到<b>你自己的频道</b>——对方填了你的 ID 就能收到；<br />
+      你填了对方的 ID，就能收到对方发的。
+    </div>
+  </section>
+
+  <section>
+    <label for="channel">中转通道（免费公共服务器，免注册）</label>
+    <select id="channel">
+      <option value="ntfy">ntfy.sh · 零依赖（推荐）</option>
+      <option value="mqtt">MQTT · broker.emqx.io</option>
+    </select>
+  </section>
+
+  <section>
+    <button class="btn primary" id="connect">保存并连接</button>
+  </section>
+
+  <hr />
+
+  <section>
+    <label for="msg">发送到对方圣诞树上</label>
+    <textarea id="msg" rows="3" maxlength="200"
+      placeholder="输入一段话…&#10;只发一个 emoji，对方屏幕上就会满屏下这个 emoji"></textarea>
+    <div class="emojis" id="emojiRow"></div>
+    <div class="row" style="justify-content:space-between;gap:12px">
+      <span class="hint" id="sendHint"></span>
+      <button class="btn primary" id="send">发送</button>
+    </div>
+  </section>
+
+  <footer class="hint">
+    消息经公共免费服务中转，topic 由你的 ID 生成，理论上可被知晓者订阅，请勿发送隐私内容。
+  </footer>
+</aside>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ==========================================================================
+   圣诞树 · 互联
+   单文件 H5，无构建、无依赖（MQTT 通道才需要 mqtt.min.js）
+   通道一：ntfy.sh          免费公共 pub/sub，HTTP + SSE，无需注册
+   通道二：broker.emqx.io   免费公共 MQTT over WebSocket
+   ========================================================================== */
+(() => {
+'use strict';
+
+/* ---------------- 兼容垫片 ---------------- */
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    r = Math.min(typeof r === 'number' ? r : 0, w / 2, h / 2);
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+    return this;
+  };
+}
+
+const $ = (s) => document.querySelector(s);
+const ID_RE = /^[A-Za-z0-9]{19}$/;
+/* 62 位字符集：大小写字母 + 0-9，一个不少、一个不重 */
+const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const MAX_MSG = 200;
+const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------------- 状态 ---------------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
+const S = {
+  myId: store.get('xmas.myId', ''),
+  peerId: store.get('xmas.peerId', ''),
+  channel: store.get('xmas.channel', 'ntfy'),
+  status: 'idle'
+};
+
+// URL 参数便于测试 / 分享：?my=xxx&peer=yyy&ch=ntfy&ui=1
+const qs = new URLSearchParams(location.search);
+if (qs.get('my')) S.myId = qs.get('my').trim();
+if (qs.get('peer')) S.peerId = qs.get('peer').trim();
+if (qs.get('ch') === 'mqtt' || qs.get('ch') === 'ntfy') S.channel = qs.get('ch');
+
+/* ---------------- 工具 ---------------- */
+/* 拒绝采样取模，避免 32 位随机数对 62 取模的分布偏差 */
+function randId(n = 19) {
+  const L = ALNUM.length;
+  const limit = Math.floor(0x100000000 / L) * L;
+  const buf = new Uint32Array(n * 2);
+  let out = '';
+  while (out.length < n) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && out.length < n; i++) {
+      if (buf[i] < limit) out += ALNUM[buf[i] % L];
+    }
+  }
+  return out;
+}
+
+function msgId() {
+  const b = new Uint8Array(5);
+  crypto.getRandomValues(b);
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += (b[i] % 36).toString(36);
+  return Date.now().toString(36) + s;
+}
+
+let toastTimer;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+/* 按「字形簇」切分，保证 👨‍👩‍👧 / 🇨🇳 这类组合 emoji 不被拆断 */
+let segmenter = null;
+try { segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' }); } catch (e) {}
+function graphemes(str) {
+  if (segmenter) {
+    const out = [];
+    for (const g of segmenter.segment(str)) out.push(g.segment);
+    return out;
+  }
+  return Array.from(str);
+}
+
+/* 纯 emoji 判定：含图形 emoji / 国旗，且只由 emoji 组件构成 */
+const EMOJI_BODY = /^(?:[\p{Extended_Pictographic}\p{Emoji_Component}\u{1F1E6}-\u{1F1FF}\u200d\ufe0f\u20e3]|\s){1,32}$/u;
+const HAS_EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
+function isEmojiOnly(s) {
+  if (!s) return false;
+  if (!HAS_EMOJI.test(s)) return false;
+  return EMOJI_BODY.test(s);
+}
+
+/* ---------------- 状态显示 ---------------- */
+const STATUS_MAP = {
+  idle:       ['未连接', ''],
+  connecting: ['连接中…', 'connecting'],
+  online:     ['已连接', 'online'],
+  error:      ['连接失败', 'error']
+};
+function setStatus(st) {
+  S.status = st;
+  const [text, cls] = STATUS_MAP[st] || STATUS_MAP.idle;
+  $('#dot').className = 'dot ' + cls;
+  $('#statusMain').textContent = text;
+  $('#statusSub').textContent = st === 'online'
+    ? ` · ${S.channel === 'mqtt' ? 'MQTT' : 'ntfy'} · 频道 ${S.myId.slice(0, 6)}…` +
+      (S.peerId ? ` · 监听 ${S.peerId.slice(0, 6)}…` : '')
+    : '';
+}
+
+/* ==========================================================================
+   传输层
+   ========================================================================== */
+const topicOf = (id) => (S.channel === 'mqtt' ? 'xmas19/' + id : 'xmas19-' + id);
+
+/* ---- 通道 A：ntfy.sh（SSE 订阅 + POST 发送，零依赖） ---- */
+class NtfyTransport {
+  constructor() { this.name = 'ntfy'; this.esList = []; this.pollTimer = null; this.dead = false; }
+
+  connect(topics, onMsg) {
+    this.topics = topics;
+    this.onMsg = onMsg;
+    this.dead = false;
+    let open = 0;
+
+    this.esList = topics.map((t) => {
+      const es = new EventSource(`https://ntfy.sh/${encodeURIComponent(t)}/sse?since=none`);
+      es.onopen = () => {
+        if (this.dead) return;
+        open++;
+        setStatus('online');
+        this.stopPoll();            // SSE 已通，停掉兜底轮询，省流量、避免重复
+      };
+      es.onmessage = (ev) => {
+        if (this.dead) return;
+        try {
+          const d = JSON.parse(ev.data);
+          if (d && d.event === 'message' && typeof d.message === 'string') onMsg(d.message);
+        } catch (e) { /* 非本程序消息，忽略 */ }
+      };
+      es.onerror = () => { if (!this.dead && !open) setStatus('connecting'); };
+      return es;
+    });
+
+    // 12 秒还连不上 SSE，降级为轮询（部分网络会阻断长连接）
+    this.fallbackTimer = setTimeout(() => {
+      if (!this.dead && S.status !== 'online') this.startPoll();
+    }, 12000);
+  }
+
+  /* 每个 topic 各自维护游标，互不干扰 */
+  startPoll() {
+    if (this.pollTimer || this.dead) return;
+    const cursor = {};
+    this.topics.forEach((t) => { cursor[t] = Math.floor(Date.now() / 1000); });
+
+    const tick = async () => {
+      if (this.dead) return;
+      let ok = false;
+      for (const t of this.topics) {
+        try {
+          const r = await fetch(
+            `https://ntfy.sh/${encodeURIComponent(t)}/json?poll=1&since=${cursor[t]}`,
+            { cache: 'no-store' }
+          );
+          if (!r.ok) throw new Error(String(r.status));
+          const txt = await r.text();
+          ok = true;
+          for (const line of txt.split('\n')) {
+            if (!line) continue;
+            let d;
+            try { d = JSON.parse(line); } catch (e) { continue; }
+            if (d.event === 'message' && typeof d.message === 'string') this.onMsg(d.message);
+            if (typeof d.time === 'number' && d.time >= cursor[t]) cursor[t] = d.time + 1;
+          }
+        } catch (e) { /* 单个 topic 失败不影响其它 */ }
+      }
+      if (!this.dead) setStatus(ok ? 'online' : 'error');
+    };
+    tick();
+    this.pollTimer = setInterval(tick, 4000);
+  }
+
+  stopPoll() {
+    clearInterval(this.pollTimer);
+    this.pollTimer = null;
+  }
+
+  async send(topic, payload) {
+    const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+      method: 'POST',
+      body: payload,
+      headers: { 'Content-Type': 'text/plain', 'Cache': 'no-store' }
+    });
+    if (!r.ok) throw new Error('ntfy ' + r.status);
+  }
+
+  close() {
+    this.dead = true;
+    clearTimeout(this.fallbackTimer);
+    this.esList.forEach((es) => { try { es.close(); } catch (e) {} });
+    this.esList = [];
+    this.stopPoll();
+  }
+}
+
+/* ---- 通道 B：公共 MQTT over WebSocket ---- */
+function loadMqttLib() {
+  if (window.mqtt) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const add = (src, ok, fail) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = ok; s.onerror = fail;
+      document.head.appendChild(s);
+    };
+    add('mqtt.min.js', resolve, () => {
+      add('https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js', resolve, reject);
+    });
+  });
+}
+
+class MqttTransport {
+  constructor() { this.name = 'mqtt'; this.client = null; this.dead = false; }
+
+  connect(topics, onMsg) {
+    this.topics = topics;
+    this.onMsg = onMsg;
+    this.dead = false;
+    loadMqttLib().then(() => {
+      if (this.dead) return;
+      const client = window.mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+        clientId: 'xmas_' + Math.random().toString(16).slice(2, 12),
+        keepalive: 30, reconnectPeriod: 3000, connectTimeout: 10000, clean: true
+      });
+      this.client = client;
+      client.on('connect', () => {
+        if (this.dead) return;
+        setStatus('online');
+        client.subscribe(topics, { qos: 0 });
+      });
+      client.on('message', (t, payload) => {
+        if (this.dead) return;
+        try { onMsg(payload.toString()); } catch (e) {}
+      });
+      client.on('reconnect', () => { if (!this.dead) setStatus('connecting'); });
+      client.on('close', () => { if (!this.dead && S.status === 'online') setStatus('connecting'); });
+      client.on('error', () => { if (!this.dead && !client.connected) setStatus('error'); });
+    }).catch(() => {
+      if (this.dead) return;
+      setStatus('error');
+      toast('MQTT 库加载失败，请切换到 ntfy 通道');
+    });
+  }
+
+  send(topic, payload) {
+    if (!this.client || !this.client.connected) throw new Error('MQTT 尚未连接');
+    this.client.publish(topic, payload, { qos: 0 });
+  }
+
+  close() {
+    this.dead = true;
+    if (this.client) { try { this.client.end(true); } catch (e) {} }
+    this.client = null;
+  }
+}
+
+/* ---------------- 连接管理 ---------------- */
+let transport = null;
+
+function connect() {
+  const my = ($('#myId').value || '').trim();
+  const peer = ($('#peerId').value || '').trim();
+
+  if (!ID_RE.test(my)) { $('#idErr').textContent = '我的 ID 必须是 19 位字母/数字'; return; }
+  if (peer && !ID_RE.test(peer)) { $('#idErr').textContent = '对方 ID 需为 19 位字母/数字（也可留空）'; return; }
+  if (peer && peer === my) { $('#idErr').textContent = '对方 ID 不能和我的一样'; return; }
+  $('#idErr').textContent = '';
+
+  S.myId = my; S.peerId = peer;
+  store.set('xmas.myId', my);
+  store.set('xmas.peerId', peer);
+  store.set('xmas.channel', S.channel);
+
+  if (transport) { transport.close(); transport = null; }
+
+  setStatus('connecting');
+  transport = S.channel === 'mqtt' ? new MqttTransport() : new NtfyTransport();
+
+  const topics = [topicOf(S.myId)];
+  if (S.peerId) topics.push(topicOf(S.peerId));
+  transport.connect(topics, onWireMessage);
+
+  updateSendHint();
+  toast(S.peerId ? '连接中，正在监听对方频道' : '连接中，把 ID 发给对方吧');
+}
+
+/* ---------------- 收消息 ---------------- */
+const seen = new Set();
+
+function onWireMessage(raw) {
+  let m;
+  try { m = JSON.parse(raw); } catch (e) { return; }
+  if (!m || m.t !== 'xmsg' || !m.id || typeof m.data !== 'string') return;
+
+  if (seen.has(m.id)) return;
+  seen.add(m.id);
+  if (seen.size > 400) seen.delete(seen.values().next().value);  // 先进先出，别整表清空
+
+  if (m.from === S.myId) return;                 // 自己的回声，本地已渲染
+  if (S.peerId && m.from !== S.peerId) return;   // 只信配对对象
+
+  deliver(m);
+}
+
+function deliver(m) {
+  const data = m.data.slice(0, MAX_MSG).trim();  // 防长文本轰炸
+  if (!data) return;
+  if (m.kind === 'emoji') startEmojiStorm(data);
+  else showBanner(data);
+}
+
+/* ---------------- 发消息 ---------------- */
+function sendMessage(text) {
+  const t = (text || '').trim();
+  if (!t) return;
+  if (!transport) { toast('请先点「保存并连接」'); openPanel(); return; }
+
+  const kind = isEmojiOnly(t) ? 'emoji' : 'text';
+  const m = { t: 'xmsg', id: msgId(), from: S.myId, kind, data: t, ts: Date.now() };
+
+  deliver(m);  // 本地立即呈现
+  try {
+    transport.send(topicOf(S.myId), JSON.stringify(m));
+    toast(kind === 'emoji' ? '已发送 emoji 雪 ' + t : '已发送到对方树上');
+  } catch (e) {
+    toast('发送失败：' + e.message + '，请稍候重试');
+  }
+}
+
+/* ==========================================================================
+   树上写字 / 树下落 emoji
+   ========================================================================== */
+const bannerLayer = $('#bannerLayer');
+let bannerBusy = false;
+const bannerQueue = [];
+let bannerTimers = [];
+
+function clearBannerTimers() {
+  bannerTimers.forEach(clearTimeout);
+  bannerTimers = [];
+}
+
+function showBanner(text) {
+  bannerQueue.push(text);
+  if (bannerQueue.length > 3) bannerQueue.shift();
+  pumpBanner();
+}
+
+function pumpBanner() {
+  if (bannerBusy || !bannerQueue.length) return;
+  bannerBusy = true;
+  const text = bannerQueue.shift();
+
+  clearBannerTimers();
+  bannerLayer.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'banner';
+  bannerLayer.appendChild(el);
+
+  let i = 0;
+  const type = () => {
+    el.textContent = text.slice(0, ++i);
+    if (i < text.length) {
+      bannerTimers.push(setTimeout(type, 46));
+    } else {
+      el.classList.add('done');
+    }
+  };
+  type();
+
+  const hold = 4200 + Math.min(text.length, 80) * 70;
+  bannerTimers.push(setTimeout(() => {
+    el.classList.add('fade');
+    bannerTimers.push(setTimeout(() => {
+      el.remove();
+      bannerBusy = false;
+      pumpBanner();
+    }, 950));
+  }, hold));
+}
+
+/* ---------------- 场景 ---------------- */
+const cv = $('#scene');
+const ctx = cv.getContext('2d', { alpha: false });
+let W = 0, H = 0, DPR = 1;
+
+const G = {
+  tree: { cx: 0, topY: 0, baseY: 0, h: 0, half: 0 },
+  layers: [],
+  lightGroups: [],
+  gifts: [],
+  skyStars: [],
+  snow: [],
+  emoji: [],
+  glowSprites: {},
+  skyGrad: null,
+  stormUntil: 0,
+  stormGlyphs: []
+};
+
+const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const LIGHT_COLORS = ['#ff5566', '#ffd166', '#5ad1ff', '#c084fc', '#7dffa8', '#ff9f45'];
+
+let sceneCv = null;  // 静态图层（柔光 + 地面 + 树 + 雪堆 + 礼物）离屏缓存
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/* 彩灯用预渲染的径向光斑代替 shadowBlur，避免每颗灯都切换画布状态 */
+function glowSprite(color) {
+  if (G.glowSprites[color]) return G.glowSprites[color];
+  const size = 64, r = size / 2;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(r, r, 0, r, r, r);
+  grad.addColorStop(0, hexA(color, 1));
+  grad.addColorStop(0.22, hexA(color, 0.95));
+  grad.addColorStop(0.45, hexA(color, 0.35));
+  grad.addColorStop(1, hexA(color, 0));
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  G.glowSprites[color] = c;
+  return c;
+}
+
+function layout() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width = Math.round(W * DPR);
+  cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px';
+  cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const h = Math.min(H * 0.70, W * 1.12);
+  const baseY = H * 0.93;
+  G.tree = { cx: W / 2, topY: baseY - h, baseY, h, half: Math.min(W * 0.335, h * 0.39) };
+
+  // 三层树冠
+  const specs = [
+    { top: 0.00, bot: 0.44, hw: 0.48 },
+    { top: 0.24, bot: 0.72, hw: 0.75 },
+    { top: 0.50, bot: 1.00, hw: 1.00 }
+  ];
+  G.layers = specs.map((s) => ({
+    cx: G.tree.cx,
+    topY: G.tree.topY + h * s.top,
+    botY: G.tree.topY + h * s.bot,
+    half: G.tree.half * s.hw
+  }));
+
+  // 彩灯：沿每层两侧边缘均匀取样
+  G.lightGroups = LIGHT_COLORS.map((c) => ({ c, items: [] }));
+  G.layers.forEach((L, li) => {
+    const n = 7 + li * 4;
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 1; i <= n; i++) {
+        const t = i / (n + 0.4);
+        const y = L.topY + (L.botY - L.topY) * t;
+        const x = L.cx + L.half * t * 0.90 * side;
+        const c = LIGHT_COLORS[(Math.random() * LIGHT_COLORS.length) | 0];
+        G.lightGroups.find((g) => g.c === c).items.push({
+          x, y,
+          r: 2.1 + Math.random() * 1.9,
+          ph: Math.random() * Math.PI * 2,
+          sp: 1.1 + Math.random() * 1.6
+        });
+      }
+    }
+  });
+
+  // 礼物
+  const giftSpecs = [
+    { dx: -0.78, s: 0.9, c: '#e63946', r: '#ffd166' },
+    { dx: 0.66, s: 1.0, c: '#3a86ff', r: '#ffd166' },
+    { dx: -0.36, s: 0.68, c: '#8338ec', r: '#f8f4ff' },
+    { dx: 1.02, s: 0.66, c: '#06d6a0', r: '#ffd166' }
+  ];
+  G.gifts = giftSpecs.map((g) => {
+    const w = Math.max(26, Math.min(64, G.tree.half * 0.24)) * g.s;
+    return {
+      x: G.tree.cx + G.tree.half * g.dx,
+      y: G.tree.baseY - w * 0.05,
+      w, c: g.c, r: g.r
+    };
+  });
+
+  // 星空
+  G.skyStars = [];
+  const nStars = REDUCED ? 40 : Math.round((W * H) / 9000);
+  for (let i = 0; i < nStars; i++) {
+    G.skyStars.push({
+      x: Math.random() * W,
+      y: Math.random() * H * 0.82,
+      r: Math.random() * 1.4 + 0.3,
+      ph: Math.random() * Math.PI * 2,
+      sp: 0.6 + Math.random() * 1.4
+    });
+  }
+
+  // 飘雪
+  G.snow = [];
+  const nSnow = Math.round((W * H) / (REDUCED ? 26000 : 11000));
+  for (let i = 0; i < nSnow; i++) G.snow.push(newFlake(true));
+
+  // 天空渐变（绑定在主画布上下文，可跨帧复用）
+  const g1 = ctx.createLinearGradient(0, 0, 0, H);
+  g1.addColorStop(0, '#05070f');
+  g1.addColorStop(0.42, '#0a1526');
+  g1.addColorStop(0.78, '#0f2338');
+  g1.addColorStop(1, '#16304a');
+  G.skyGrad = g1;
+
+  buildScene();
+}
+
+/* 把静止不动的部分（柔光 / 地面 / 树 / 雪堆 / 礼物）烘焙进离屏图层 */
+function buildScene() {
+  const c = document.createElement('canvas');
+  c.width = cv.width;
+  c.height = cv.height;
+  const g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.clearRect(0, 0, W, H);
+
+  const { cx, baseY, h } = G.tree;
+  const glow = g.createRadialGradient(cx, baseY - h * 0.35, 0, cx, baseY - h * 0.35, Math.max(W, H) * 0.42);
+  glow.addColorStop(0, 'rgba(80,190,140,0.13)');
+  glow.addColorStop(0.5, 'rgba(60,150,120,0.05)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, W, H);
+
+  drawGround(g);
+  G.layers.forEach((L, i) => drawFirLayer(g, L, i));
+  drawSnowPile(g);
+  drawGifts(g);
+
+  sceneCv = c;
+}
+
+function newFlake(init) {
+  return {
+    x: Math.random() * W,
+    y: init ? Math.random() * H : -12,
+    r: Math.random() * 2.1 + 0.7,
+    vy: 16 + Math.random() * 42,
+    vx: -10 + Math.random() * 20,
+    ph: Math.random() * Math.PI * 2,
+    sw: 8 + Math.random() * 22,
+    a: 0.35 + Math.random() * 0.6
+  };
+}
+
+/* ---- 树 ---- */
+function drawFirLayer(g, L, idx) {
+  const { cx, topY, botY, half } = L;
+  const grad = g.createLinearGradient(cx - half, topY, cx + half, botY);
+  grad.addColorStop(0, '#175c3c');
+  grad.addColorStop(0.38, '#2b8a58');
+  grad.addColorStop(0.62, '#1d6d46');
+  grad.addColorStop(1, '#0d3826');
+
+  // 先把两侧枝叶轮廓算出来，填充与描边共用，避免重复计算
+  const steps = 26;
+  const right = [];
+  const left = [];
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const y = topY + (botY - topY) * t;
+    right.push([cx + half * t * (1 + 0.055 * Math.sin(t * Math.PI * 6.5 + idx * 1.7)), y]);
+    left.push([cx - half * t * (1 + 0.055 * Math.sin(t * Math.PI * 6.5 + idx * 1.7 + Math.PI / 2)), y]);
+  }
+  const belly = botY + (botY - topY) * 0.075;
+
+  // 填充：两侧轮廓 + 底部弧
+  g.beginPath();
+  g.moveTo(cx, topY);
+  for (const [x, y] of right) g.lineTo(x, y);
+  g.quadraticCurveTo(cx, belly, cx - half, botY);
+  for (let i = left.length - 1; i >= 0; i--) g.lineTo(left[i][0], left[i][1]);
+  g.closePath();
+  g.fillStyle = grad;
+  g.fill();
+
+  // 边缘薄雪：只描两侧枝叶，不描底部弧（否则层底会多出一道横线）
+  g.save();
+  g.globalAlpha = 0.40;
+  g.strokeStyle = 'rgba(214,236,255,.65)';
+  g.lineWidth = 1.3;
+  g.beginPath();
+  g.moveTo(cx, topY);
+  for (const [x, y] of right) g.lineTo(x, y);
+  for (let i = left.length - 1; i >= 0; i--) g.lineTo(left[i][0], left[i][1]);
+  g.stroke();
+  g.restore();
+
+  // 层底阴影，让三层树冠层次分明
+  g.save();
+  g.beginPath();
+  g.moveTo(cx - half, botY);
+  g.quadraticCurveTo(cx, belly, cx + half, botY);
+  g.strokeStyle = 'rgba(4,30,20,.5)';
+  g.lineWidth = 2.5;
+  g.stroke();
+  g.restore();
+}
+
+/* 树根积雪 */
+function drawSnowPile(g) {
+  const { cx, baseY, half } = G.tree;
+  const rx = half * 0.70;
+  const ry = Math.max(10, half * 0.095);
+  const grad = g.createLinearGradient(cx, baseY - ry, cx, baseY + ry);
+  grad.addColorStop(0, 'rgba(244,250,255,.95)');
+  grad.addColorStop(1, 'rgba(200,222,244,.85)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.ellipse(cx, baseY + 2, rx, ry, 0, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawStar(now) {
+  const cx = G.tree.cx;
+  const cy = G.tree.topY - Math.max(14, G.tree.h * 0.035);
+  const R = Math.max(13, G.tree.h * 0.036);
+  const pulse = 0.82 + 0.18 * Math.sin(now / 420);
+
+  // 光晕
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 4.6);
+  glow.addColorStop(0, `rgba(255,225,150,${0.42 * pulse})`);
+  glow.addColorStop(0.4, `rgba(255,196,90,${0.16 * pulse})`);
+  glow.addColorStop(1, 'rgba(255,180,60,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 4.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 五角星
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 === 0 ? R : R * 0.42;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  const sg = ctx.createLinearGradient(0, -R, 0, R);
+  sg.addColorStop(0, '#fff8d8');
+  sg.addColorStop(0.5, '#ffd479');
+  sg.addColorStop(1, '#ffb02e');
+  ctx.fillStyle = sg;
+  ctx.shadowColor = 'rgba(255,200,90,.9)';
+  ctx.shadowBlur = 22 * pulse;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLights(now) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const grp of G.lightGroups) {
+    if (!grp.items.length) continue;
+    const sprite = glowSprite(grp.c);
+    for (const L of grp.items) {
+      const k = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now / 1000 * L.sp + L.ph));
+      const size = L.r * 7.2;
+      ctx.globalAlpha = 0.30 + 0.62 * k;
+      ctx.drawImage(sprite, L.x - size / 2, L.y - size / 2, size, size);
+    }
+  }
+  ctx.restore();
+}
+
+function drawGifts(g) {
+  for (const gift of G.gifts) {
+    const w = gift.w, h = w * 0.78;
+    const x = gift.x - w / 2, y = gift.y - h;
+    g.fillStyle = gift.c;
+    g.beginPath();
+    g.roundRect(x, y, w, h, 3);
+    g.fill();
+    // 丝带
+    g.fillStyle = gift.r;
+    g.fillRect(gift.x - w * 0.075, y, w * 0.15, h);
+    g.fillRect(x, y + h * 0.36, w, h * 0.11);
+    // 蝴蝶结
+    g.beginPath();
+    g.ellipse(gift.x - w * 0.14, y - w * 0.03, w * 0.15, w * 0.08, -0.4, 0, Math.PI * 2);
+    g.ellipse(gift.x + w * 0.14, y - w * 0.03, w * 0.15, w * 0.08, 0.4, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+function drawGround(g) {
+  const grad = g.createLinearGradient(0, H * 0.86, 0, H);
+  grad.addColorStop(0, 'rgba(226,240,255,.92)');
+  grad.addColorStop(1, 'rgba(176,206,235,.65)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(0, H);
+  g.lineTo(0, H * 0.90);
+  g.quadraticCurveTo(W * 0.5, H * 0.845, W, H * 0.90);
+  g.lineTo(W, H);
+  g.closePath();
+  g.fill();
+}
+
+function drawStars(now) {
+  ctx.fillStyle = '#dbe9ff';
+  for (const s of G.skyStars) {
+    ctx.globalAlpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(now / 1000 * s.sp + s.ph));
+    if (s.r < 1) ctx.fillRect(s.x, s.y, s.r * 2, s.r * 2);
+    else { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawSnow(dt) {
+  ctx.fillStyle = '#ffffff';
+  for (const f of G.snow) {
+    f.y += f.vy * dt;
+    f.ph += dt * 0.9;
+    f.x += (f.vx + Math.sin(f.ph) * f.sw * 0.12) * dt;
+    if (f.y > H + 8) Object.assign(f, newFlake(false));
+    if (f.x < -14) f.x = W + 12;
+    if (f.x > W + 14) f.x = -12;
+    ctx.globalAlpha = f.a;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---- emoji 雪 ---- */
+function startEmojiStorm(str) {
+  const glyphs = graphemes(str);
+  G.stormGlyphs = glyphs;
+  G.stormUntil = performance.now() + 7000;
+  toast('收到 emoji 雪 ' + str);
+}
+
+function spawnEmoji(now) {
+  if (now > G.stormUntil) return;
+  if (G.emoji.length > 320) return;
+  const glyphs = G.stormGlyphs;
+  if (!glyphs.length) return;
+  const n = REDUCED ? 1 : (W > 1100 ? 3 : 2);
+  for (let i = 0; i < n; i++) {
+    const size = 20 + Math.random() * 38;
+    G.emoji.push({
+      x: Math.random() * (W + 120) - 60,
+      y: -size,
+      size,
+      glyph: glyphs[(Math.random() * glyphs.length) | 0],  // 每颗粒子记住自己的字符
+      vy: 70 + Math.random() * 150,
+      vx: -20 + Math.random() * 40,
+      rot: Math.random() * Math.PI * 2,
+      vr: (-1.2 + Math.random() * 2.4),
+      ph: Math.random() * Math.PI * 2,
+      a: 0.72 + Math.random() * 0.28
+    });
+  }
+}
+
+function drawEmoji(dt, now) {
+  spawnEmoji(now);
+  if (!G.emoji.length) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = G.emoji.length - 1; i >= 0; i--) {
+    const p = G.emoji[i];
+    p.y += p.vy * dt;
+    p.ph += dt * 1.4;
+    p.x += (p.vx + Math.sin(p.ph) * 18) * dt;
+    p.rot += p.vr * dt;
+    if (p.y > H + p.size * 1.6) { G.emoji.splice(i, 1); continue; }
+
+    ctx.save();
+    ctx.globalAlpha = p.a;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.font = `${p.size}px ${EMOJI_FONT}`;
+    ctx.fillText(p.glyph, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ---- 主循环 ---- */
+let lastT = performance.now();
+
+function frame(now) {
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+
+  // 天空（渐变对象复用，不重建）
+  ctx.fillStyle = G.skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  drawStars(now);
+  if (sceneCv) ctx.drawImage(sceneCv, 0, 0, W, H);
+  drawLights(now);
+  drawStar(now);
+  drawSnow(dt);
+  drawEmoji(dt, now);
+
+  requestAnimationFrame(frame);
+}
+
+/* ==========================================================================
+   UI 绑定
+   ========================================================================== */
+function openPanel() { $('#panel').classList.add('open'); $('#scrim').classList.add('show'); }
+function closePanel() {
+  $('#panel').classList.remove('open');
+  $('#scrim').classList.remove('show');
+  if (document.activeElement && $('#panel').contains(document.activeElement)) document.activeElement.blur();
+}
+
+function refreshIdFields() {
+  $('#myId').value = S.myId;
+  $('#peerId').value = S.peerId;
+  $('#channel').value = S.channel;
+}
+
+function ensureId() {
+  if (!ID_RE.test(S.myId)) {
+    S.myId = randId(19);
+    store.set('xmas.myId', S.myId);
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    // file:// 下 clipboard 可能被拒，退回 execCommand
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e2) { return false; }
+  }
+}
+
+const EMOJI_ROW = ['🎄', '🎁', '❄️', '⭐', '🎅', '☃️', '🔔', '😀'];
+
+function updateSendHint() {
+  const raw = $('#msg').value;
+  const v = raw.trim();
+  const len = raw.length;
+  const tail = len > 120 ? ` · ${len}/${MAX_MSG}` : '';
+  $('#sendHint').textContent = !v
+    ? (S.peerId ? '广播到我的频道 · 正在监听对方' : '广播到我的频道（对方填了我的 ID 即可收到）')
+    : (isEmojiOnly(v)
+      ? '识别为 emoji → 对方满屏下这个 emoji' + tail
+      : '识别为文字 → 显示在对方树顶' + tail);
+}
+
+function initUI() {
+  ensureId();
+  refreshIdFields();
+
+  $('#gearBtn').onclick = openPanel;
+  $('#closePanel').onclick = closePanel;
+  $('#scrim').onclick = closePanel;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePanel();
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      sendMessage($('#msg').value);
+      $('#msg').value = '';
+      updateSendHint();
+    }
+  });
+
+  $('#myId').addEventListener('focus', (e) => e.target.select());
+  $('#myId').addEventListener('click', (e) => e.target.select());
+
+  $('#copyId').onclick = async () => {
+    const ok = await copyText(S.myId);
+    toast(ok ? '已复制，发给对方即可' : '复制失败，请手动选中复制');
+  };
+
+  $('#regenId').onclick = () => {
+    S.myId = randId(19);
+    $('#myId').value = S.myId;
+    store.set('xmas.myId', S.myId);
+    // 旧连接还挂在旧频道上，必须断掉并提示重连，否则状态栏会骗人
+    if (transport) {
+      transport.close();
+      transport = null;
+      setStatus('idle');
+      $('#sendHint').textContent = 'ID 已更换，请重新「保存并连接」';
+    }
+    toast('已生成新 ID，请重新「保存并连接」');
+  };
+
+  $('#pastePeer').onclick = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (!t) return toast('剪贴板是空的');
+      const m = t.match(/[A-Za-z0-9]{19}/);
+      if (!m) return toast('剪贴板里没有 19 位 ID');
+      $('#peerId').value = m[0];
+      $('#idErr').textContent = '';
+      toast('已粘贴，点「保存并连接」生效');
+    } catch (e) {
+      toast('请手动粘贴（Ctrl+V）');
+    }
+  };
+
+  $('#peerId').oninput = (e) => {
+    const v = e.target.value.trim();
+    $('#idErr').textContent = (v && !ID_RE.test(v)) ? '需为 19 位字母/数字' : '';
+  };
+
+  $('#channel').onchange = (e) => {
+    S.channel = e.target.value;
+    store.set('xmas.channel', S.channel);
+    if (transport) toast('通道已切换，点「保存并连接」生效');
+  };
+
+  $('#connect').onclick = connect;
+
+  $('#send').onclick = () => {
+    sendMessage($('#msg').value);
+    $('#msg').value = '';
+    updateSendHint();
+  };
+
+  $('#msg').oninput = updateSendHint;
+
+  const row = $('#emojiRow');
+  EMOJI_ROW.forEach((em) => {
+    const b = document.createElement('button');
+    b.textContent = em;
+    b.title = '发送 ' + em + '（对方屏幕下 emoji 雪）';
+    b.setAttribute('aria-label', '发送 ' + em);
+    b.onclick = () => sendMessage(em);
+    row.appendChild(b);
+  });
+
+  updateSendHint();
+}
+
+/* ---------------- 启动 ---------------- */
+function boot() {
+  layout();
+
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(layout, 140);   // 拖窗口时别每像素重建一次场景
+  });
+  window.addEventListener('orientationchange', () => setTimeout(layout, 220));
+
+  initUI();
+  requestAnimationFrame(frame);
+
+  if (S.peerId && ID_RE.test(S.peerId) && S.peerId !== S.myId) {
+    // 已有配对信息，自动连一次
+    connect();
+    if (!qs.get('ui')) setTimeout(openPanel, 400);
+  } else {
+    setStatus('idle');
+    if (!qs.get('ui')) {
+      setTimeout(() => { openPanel(); toast('先复制你的 ID 发给对方'); }, 600);
+    }
+  }
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
+})();
+</script>
+</body>
+</html>
