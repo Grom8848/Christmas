@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+RES_DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
+URL="file://${RES_DIR}/index.html"
+
+if [ -d "/Applications/Google Chrome.app" ]; then
+  open -a "Google Chrome" --args --app="$URL" --window-size=1200,840
+elif [ -d "/Applications/Microsoft Edge.app" ]; then
+  open -a "Microsoft Edge" --args --app="$URL" --window-size=1200,840
+else
+  open "$URL"
+fi
